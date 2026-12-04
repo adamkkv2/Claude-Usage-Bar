@@ -18,3 +18,8 @@ Installed this way, Tampermonkey picks up new versions automatically.
 ## Credit
 
 Based on the [Claude Usage](https://addons.mozilla.org/firefox/addon/claude-usage/) Firefox add-on by Matthew Yurkunas (MIT). This version fixes a page-wide re-render loop that could crash the tab, and adds the colors, reset times and narrow-window layout. See [LICENSE](LICENSE).
+
+## Changelog
+
+- **2.3** – Works with Claude's redesigned chat box (the bar sits at the top inside it). Divider matches the box's edge. Auto-updates through Tampermonkey.
+- **2.2** – First version in this repo.

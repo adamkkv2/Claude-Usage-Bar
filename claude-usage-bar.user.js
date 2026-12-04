@@ -1,12 +1,15 @@
 // ==UserScript==
 // @name         Claude Usage Bar
 // @namespace    local.claude-usage
-// @version      2.2
+// @version      2.3
 // @description  Shows your Claude usage limits above the chat input. Click the bar to refresh.
 // @match        https://claude.ai/*
 // @icon         https://claude.ai/favicon.ico
 // @run-at       document-idle
 // @grant        GM_addStyle
+// @homepageURL  https://github.com/adamkkv2/Claude-Usage-Bar
+// @updateURL    https://raw.githubusercontent.com/adamkkv2/Claude-Usage-Bar/main/claude-usage-bar.user.js
+// @downloadURL  https://raw.githubusercontent.com/adamkkv2/Claude-Usage-Bar/main/claude-usage-bar.user.js
 // ==/UserScript==
 
 GM_addStyle(`
@@ -17,7 +20,7 @@ GM_addStyle(`
   flex-shrink: 0;
   padding: 9px 12px;
   background: transparent;
-  color: hsl(var(--text-200, 30 5% 15%));
+  color: var(--cu-text-label);
   border: 0;
   border-bottom: 1px solid transparent;
   border-radius: 0;
@@ -29,8 +32,13 @@ GM_addStyle(`
 }
 
 
-#claude-usage-panel.cu-light { border-bottom-color: #d4d4d1; }
-#claude-usage-panel.cu-dark { border-bottom-color: #3d3c38; }
+/* Divider under the bar: same color as the chat box's own edge */
+#claude-usage-panel.cu-light { border-bottom-color: rgba(0, 0, 0, 0.12); }
+#claude-usage-panel.cu-dark { border-bottom-color: rgba(255, 255, 255, 0.08); }
+
+/* Text colors per theme (fallbacks are the measured values, in case Claude renames its variables) */
+#claude-usage-panel.cu-light { --cu-text-label: hsl(var(--text-300, 60 2% 21%)); --cu-text-value: hsl(var(--text-100, 0 0% 7%)); --cu-text-sub: hsl(var(--text-500, 43 3% 47%)); }
+#claude-usage-panel.cu-dark { --cu-text-label: hsl(var(--text-300, 55 9% 74%)); --cu-text-value: hsl(var(--text-100, 60 14% 97%)); --cu-text-sub: hsl(var(--text-500, 48 5% 57%)); }
 
 /* Colors. Normal = Claude logo orange with our own tints.
    Amber/red use Claude's own color variables (they switch with light/dark by themselves).
@@ -73,7 +81,7 @@ GM_addStyle(`
 }
 
 #claude-usage-panel .cu-label {
-  color: hsl(var(--text-300, 30 5% 25%));
+  color: var(--cu-text-label);
   font-weight: 500;
 }
 
@@ -96,13 +104,13 @@ GM_addStyle(`
 }
 
 #claude-usage-panel .cu-value {
-  color: hsl(var(--text-100, 30 5% 10%));
+  color: var(--cu-text-value);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
 #claude-usage-panel .cu-sub {
-  color: hsl(var(--text-500, 30 5% 50%));
+  color: var(--cu-text-sub);
   font-weight: 400;
 }
 
@@ -128,7 +136,7 @@ GM_addStyle(`
 
 #claude-usage-panel .cu-loading,
 #claude-usage-panel .cu-empty {
-  color: hsl(var(--text-500, 30 5% 50%));
+  color: var(--cu-text-sub);
 }
 #claude-usage-panel .cu-error {
   color: #D97757;
@@ -163,20 +171,27 @@ GM_addStyle(`
 
   setStatus("cu-loading", "Loading…");
 
+  // The bar goes at the top inside the chat box card (the rounded box around the text field)
   function findMountPoint() {
     const container = document.querySelector("[data-chat-input-container]");
     if (!container) return null;
-    const editable = container.querySelector('[contenteditable="true"]');
-    if (!editable) return null;
-    let el = editable.parentElement;
-    while (el && el !== container) {
-      if (el.classList && el.classList.contains("cursor-text")) {
-        let b = el.firstElementChild; if (b === panel) b = panel.nextElementSibling; return { parent: el, before: b };
+    const editor = container.querySelector("[data-composer-editor]") || container.querySelector('[contenteditable="true"]');
+    if (!editor) return null;
+    let card = editor.closest("[data-cds-part]");
+    if (!card || !container.contains(card)) {
+      // Fallback: the nearest parent that draws a rounded background
+      card = null;
+      for (let el = editor.parentElement; el && el !== container; el = el.parentElement) {
+        const cs = getComputedStyle(el);
+        if (cs.backgroundColor !== "rgba(0, 0, 0, 0)" && parseFloat(cs.borderTopLeftRadius) > 0) { card = el; break; }
       }
-      el = el.parentElement;
     }
-    return null;
+    if (!card) return null;
+    let before = card.firstElementChild;
+    if (before === panel) before = panel.nextElementSibling;
+    return { parent: card, before };
   }
+
 
   function applyTheme(host) {
     const bg = getComputedStyle(host).backgroundColor;
