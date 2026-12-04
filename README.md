@@ -21,5 +21,6 @@ Based on the [Claude Usage](https://addons.mozilla.org/firefox/addon/claude-usag
 
 ## Changelog
 
+- **2.4** – Bar text centered between the box's top and the divider. More room under the divider so Claude's stop button no longer touches it. Tracks follow Claude's new see-through tint style. Switches instantly when you change Claude's theme.
 - **2.3** – Works with Claude's redesigned chat box (the bar sits at the top inside it). Divider matches the box's edge. Auto-updates through Tampermonkey.
 - **2.2** – First version in this repo.

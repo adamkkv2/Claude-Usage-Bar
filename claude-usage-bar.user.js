@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Claude Usage Bar
 // @namespace    local.claude-usage
-// @version      2.3
+// @version      2.4
 // @description  Shows your Claude usage limits above the chat input. Click the bar to refresh.
 // @match        https://claude.ai/*
 // @icon         https://claude.ai/favicon.ico
@@ -18,7 +18,8 @@ GM_addStyle(`
   margin: 0;
   width: 100%;
   flex-shrink: 0;
-  padding: 9px 12px;
+  padding: 5px 12px 13px; /* text sits centered between the box's top edge and the divider */
+  margin-bottom: 6px; /* room under the divider so Claude's stop button doesn't touch it */
   background: transparent;
   color: var(--cu-text-label);
   border: 0;
@@ -36,35 +37,40 @@ GM_addStyle(`
 #claude-usage-panel.cu-light { border-bottom-color: rgba(0, 0, 0, 0.12); }
 #claude-usage-panel.cu-dark { border-bottom-color: rgba(255, 255, 255, 0.08); }
 
-/* Text colors per theme (fallbacks are the measured values, in case Claude renames its variables) */
-#claude-usage-panel.cu-light { --cu-text-label: hsl(var(--text-300, 60 2% 21%)); --cu-text-value: hsl(var(--text-100, 0 0% 7%)); --cu-text-sub: hsl(var(--text-500, 43 3% 47%)); }
-#claude-usage-panel.cu-dark { --cu-text-label: hsl(var(--text-300, 55 9% 74%)); --cu-text-value: hsl(var(--text-100, 60 14% 97%)); --cu-text-sub: hsl(var(--text-500, 48 5% 57%)); }
+/* Text colors per theme (Claude's original values, measured) */
+#claude-usage-panel.cu-light { --cu-text-label: rgb(56, 56, 53); --cu-text-value: rgb(19, 19, 19); --cu-text-sub: rgb(123, 121, 116); }
+#claude-usage-panel.cu-dark { --cu-text-label: rgb(195, 194, 183); --cu-text-value: rgb(249, 249, 247); --cu-text-sub: rgb(151, 149, 141); }
 
 /* Colors. Normal = Claude logo orange with our own tints.
+   Orange track: a see-through wash of the orange, at the same strength Claude uses
+   for its own blue tint (--cu-tint-pct, read from Claude's page; 12% if not found).
    Amber/red use Claude's own color variables (they switch with light/dark by themselves).
-   Ring track: our tint in light mode, Claude's native gray in dark mode. */
+   Ring track: the tint in light mode, Claude's native gray in dark mode. */
+#claude-usage-panel {
+  --cu-orange-track: color-mix(in srgb, #D97757 var(--cu-tint-pct, 12%), transparent);
+}
 #claude-usage-panel.cu-light {
   --cu-fill: #D97757;
-  --cu-track: #FAD7CB;
-  --cu-ring-track: #FAD7CB;
+  --cu-track: var(--cu-orange-track);
+  --cu-ring-track: var(--cu-orange-track);
   --cu-outline: var(--cds-alpha-1, rgba(11, 11, 11, 0.05));
 }
 #claude-usage-panel.cu-dark {
   --cu-fill: #D97757;
-  --cu-track: #371409;
+  --cu-track: var(--cu-orange-track);
   --cu-ring-track: var(--cds-border-strong, var(--cds-alpha-3, rgba(255, 255, 255, 0.2)));
   --cu-outline: var(--cds-alpha-1, rgba(255, 255, 255, 0.05));
 }
 #claude-usage-panel .cu-chip.cu-warn {
   --cu-fill: var(--cds-fill-warning, #FAB219);
-  --cu-track: var(--cds-bg-warning, #F9DCA4);
+  --cu-track: var(--cds-bg-warning, color-mix(in srgb, #FBB315 12%, transparent));
 }
 #claude-usage-panel .cu-chip.cu-crit {
   --cu-fill: var(--cds-fill-danger, #D03B3B);
-  --cu-track: var(--cds-bg-danger, #FAD6D6);
+  --cu-track: var(--cds-bg-danger, color-mix(in srgb, #DC3C3D 12%, transparent));
 }
-#claude-usage-panel.cu-light .cu-chip.cu-warn { --cu-ring-track: var(--cds-bg-warning, #F9DCA4); }
-#claude-usage-panel.cu-light .cu-chip.cu-crit { --cu-ring-track: var(--cds-bg-danger, #FAD6D6); }
+#claude-usage-panel.cu-light .cu-chip.cu-warn { --cu-ring-track: var(--cds-bg-warning, color-mix(in srgb, #FBB315 12%, transparent)); }
+#claude-usage-panel.cu-light .cu-chip.cu-crit { --cu-ring-track: var(--cds-bg-danger, color-mix(in srgb, #DC3C3D 12%, transparent)); }
 
 #claude-usage-panel .cu-chips {
   display: flex;
@@ -194,16 +200,25 @@ GM_addStyle(`
 
 
   function applyTheme(host) {
-    const bg = getComputedStyle(host).backgroundColor;
-    const m = bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
-    let isDark = false;
-    if (m) {
-      const lum = (0.299 * +m[1] + 0.587 * +m[2] + 0.114 * +m[3]) / 255;
-      isDark = lum < 0.5;
+    // Follow Claude's own theme setting; fall back to checking the chat box's background
+    const mode = document.documentElement.dataset.mode;
+    let isDark;
+    if (mode === "dark" || mode === "light") {
+      isDark = mode === "dark";
+    } else {
+      const bg = getComputedStyle(host || document.body).backgroundColor;
+      const m = bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+      isDark = !!m && (0.299 * +m[1] + 0.587 * +m[2] + 0.114 * +m[3]) / 255 < 0.5;
     }
     panel.classList.toggle("cu-dark", isDark);
     panel.classList.toggle("cu-light", !isDark);
+    // Use the same tint strength as Claude's own blue tint (e.g. "color-mix(in srgb, #257de0 12%, transparent)")
+    const accent = getComputedStyle(panel).getPropertyValue("--cds-bg-accent");
+    const pct = accent.match(/color-mix\([^)]*?(\d+(?:\.\d+)?)%/);
+    if (pct) panel.style.setProperty("--cu-tint-pct", pct[1] + "%");
+    else panel.style.removeProperty("--cu-tint-pct");
   }
+
 
   function ensureMounted() {
     const point = findMountPoint();
@@ -226,6 +241,12 @@ GM_addStyle(`
       ensureMounted();
     });
   }).observe(document.body, { childList: true, subtree: true });
+
+  // Switch instantly when Claude's theme changes
+  new MutationObserver(() => applyTheme(panel.parentElement)).observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["data-mode", "class", "style"],
+  });
 
   async function getOrgs() {
     const res = await fetch("https://claude.ai/api/organizations", { credentials: "include" });
